@@ -10,10 +10,6 @@ so you can always tell who was on the call from who was in the room:
 Optionally, it then hands the recording to a **local pipeline** that transcribes it with Whisper,
 writes the summary and publishes the notes to Obsidian or Notion.
 
-Based on [tobi/recorder](https://github.com/tobi/recorder) by Tobi Lütke, which records the two
-channels and transcribes with Gemini. This version adds the local pipeline, automatic Teams
-recording, a processing queue and a native macOS interface.
-
 Pure Swift / SwiftUI. No Dock icon, no external runtime dependencies, no ffmpeg — just a
 single ad-hoc-signed `.app`.
 
@@ -193,4 +189,4 @@ docs/research-notes.md       SDK-verified API rationale behind the design
 
 ## License
 
-[MIT](LICENSE). Original work © Tobias Lütke, changes © Vítor Alexandre.
+[MIT](LICENSE)
