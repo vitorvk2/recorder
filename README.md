@@ -7,9 +7,12 @@ so you can always tell who was on the call from who was in the room:
 - **Desktop / system audio → Left channel** (the people you hear through your speakers)
 - **Your microphone → Right channel** (you, and anyone physically with you)
 
-Optionally, it then **transcribes and diarizes** the recording with Google Gemini, using the
-stereo layout (left = remote, right = local) plus the meeting's calendar attendees to sharpen
-the speaker labels.
+Optionally, it then hands the recording to a **local pipeline** that transcribes it with Whisper,
+writes the summary and publishes the notes to Obsidian or Notion.
+
+Based on [tobi/recorder](https://github.com/tobi/recorder) by Tobi Lütke, which records the two
+channels and transcribes with Gemini. This version adds the local pipeline, automatic Teams
+recording, a processing queue and a native macOS interface.
 
 Pure Swift / SwiftUI. No Dock icon, no external runtime dependencies, no ffmpeg — just a
 single ad-hoc-signed `.app`.
@@ -36,9 +39,8 @@ mic right**, the channels stay cleanly separated:
 - **Calendar-aware**: the panel lists nearby meetings (last couple, the current one, and the
   next couple). Click one to start a recording named after it; the in-progress meeting is
   highlighted.
-- **Automatic transcription** via Gemini when a recording is saved (toggleable). Produces a
-  timestamped, diarized Markdown transcript with a separate "speaker identity guesses" section
-  — real names are never forced into the transcript body.
+- **Local processing** when a recording is saved (toggleable): transcription, summary and notes
+  published to Obsidian or Notion, with a queue and retry.
 - **Recordings library**: browse and re-open past recordings and their transcripts right from
   the panel, even after a relaunch.
 - **Silence auto-stop**: ends a recording after a configurable period of two-channel silence
@@ -65,7 +67,7 @@ short version:
 | **Microphone** | A separate `AVAudioEngine` input tap. Format is read from the device (never hardcoded — Bluetooth mics report odd sample rates). |
 | **Two captures, merged on stop** | Each source streams to its own raw `.caf`. They're aligned (via first-buffer host-time skew), resampled to a common 48 kHz, interleaved (L=desktop, R=mic), and encoded to AAC `.m4a` only on Save. The raw files are kept. |
 | **Realtime safety** | The IOProc runs on a hard-realtime thread (~10 ms deadline). It does **memcpy only**, into a lock-free single-producer/single-consumer [ring buffer](Sources/Recorder/FloatRingBuffer.swift); a background thread drains the ring to disk. No `malloc`, no file I/O on the audio thread — which is what eliminates the buffer-boundary clicks a naive `write()`-in-the-callback design produces. |
-| **Transcription** | Gemini Files API (resumable upload → poll until `ACTIVE` → `generateContent`) on a Flash model with `thinkingBudget = 0`. |
+| **Processing** | Runs the local `transcribe` repository with Docker Compose, one recording at a time, and reads back the published link. |
 
 ---
 
@@ -73,7 +75,7 @@ short version:
 
 - **macOS 15+** (the realtime ring buffer uses the `Synchronization` module's `Atomic`).
 - **Xcode 26 / Swift 6.x** to build. Developed and tested on macOS 26.3, Apple Silicon.
-- A **Google Gemini API key** if you want transcription (optional; recording works without it).
+- **Docker Desktop** and a `transcribe` pipeline folder if you want processing (optional; recording works without it).
 
 ---
 
@@ -161,13 +163,14 @@ Sources/Recorder/
   AppDelegate.swift          .accessory activation policy; notification setup
   RecorderModel.swift        @Observable state machine; owns captures, monitors, meetings
   Preferences.swift          typed UserDefaults wrapper (name, silence, auto-transcribe)
-  Keychain.swift             Gemini API key storage in the login Keychain
   SystemAudioTap.swift       process tap + aggregate + IOProc → desktop.caf; watchdog
   FloatRingBuffer.swift      lock-free SPSC ring buffer (realtime-safe capture path)
   MicCapture.swift           AVAudioEngine input tap → mic.caf
   AudioMonitors.swift        RMS → dBFS metering + dual-channel silence monitor
   StereoMixer.swift          align + resample + interleave (L=desktop, R=mic) + AAC → m4a
-  GeminiTranscriber.swift    Gemini Files API upload + diarization prompt + generateContent
+  PipelineRunner.swift       runs the local pipeline and reports progress
+  PublicationStore.swift     finds and keeps published note links
+  TeamsCallObserver.swift    detects Teams calls from microphone activity
   CalendarAccess.swift       EventKit: full-access auth, meetings-around-now
   NotificationManager.swift  meeting-end alert + "Stop Recording" action
   RecordingsLibrary.swift    reads ~/Documents/Recordings for the past-recordings list
@@ -190,4 +193,4 @@ docs/research-notes.md       SDK-verified API rationale behind the design
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE). Original work © Tobias Lütke, changes © Vítor Alexandre.
